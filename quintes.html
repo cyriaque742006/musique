@@ -1,0 +1,314 @@
+<!DOCTYPE html>
+<html lang="fr">
+<head>
+    <meta charset="UTF-8">
+    <meta name="viewport" content="width=device-width, initial-scale=1.0">
+    <title>Studio Pocket - Cycle des Quintes</title>
+    <style>
+        :root {
+            --bg: #121212;
+            --card: #1e1e1e;
+            --accent-maj: #00e676; /* Aligné sur le vert du métronome */
+            --accent-min: #a855f7; /* Violet électrique sombre */
+            --text-main: #e0e0e0;
+            --text-dim: #888888;
+            --grid-bg: #252525;
+            --ring-color: #333333;
+        }
+
+        body {
+            font-family: 'Segoe UI', system-ui, -apple-system, sans-serif;
+            background-color: var(--bg);
+            color: var(--text-main);
+            display: flex;
+            flex-direction: column;
+            align-items: center;
+            min-height: 100vh;
+            margin: 0;
+            padding: 20px;
+            box-sizing: border-box;
+        }
+
+        .nav-header {
+            width: 100%;
+            max-width: 360px;
+            display: flex;
+            align-items: center;
+            margin-bottom: 10px;
+        }
+
+        .back-btn {
+            background: #1e1e1e;
+            border: 1px solid #2d2d2d;
+            color: #e0e0e0;
+            padding: 8px 14px;
+            border-radius: 8px;
+            text-decoration: none;
+            font-weight: bold;
+            font-size: 0.9rem;
+        }
+
+        .container {
+            background: var(--card);
+            padding: 20px;
+            border-radius: 24px;
+            box-shadow: 0 10px 40px rgba(0,0,0,0.5);
+            width: 100%;
+            max-width: 360px;
+            position: relative;
+            border: 1px solid #2d2d2d;
+            box-sizing: border-box;
+        }
+
+        /* Taille réduite à 320px pour fit les écrans mobiles */
+        #canvas {
+            position: relative;
+            width: 320px;
+            height: 320px;
+            margin: 0 auto;
+        }
+
+        .ring {
+            position: absolute;
+            border-radius: 50%;
+            border: 1px solid var(--ring-color);
+            top: 50%; left: 50%;
+            transform: translate(-50%, -50%);
+            pointer-events: none;
+        }
+
+        .node {
+            position: absolute;
+            display: flex;
+            flex-direction: column;
+            align-items: center;
+            justify-content: center;
+            transition: all 0.4s cubic-bezier(0.175, 0.885, 0.32, 1.1);
+            width: 50px;
+            height: 50px;
+            z-index: 2;
+        }
+
+        .label { font-weight: 800; line-height: 1; }
+        .maj .label { font-size: 1.3rem; color: var(--text-main); }
+        .min .label { font-size: 1.0rem; color: var(--accent-min); }
+
+        .degree-label {
+            font-size: 0.65rem;
+            font-weight: 900;
+            margin-top: 2px;
+            padding: 2px 5px;
+            border-radius: 4px;
+            opacity: 0;
+            transition: opacity 0.3s;
+            text-transform: uppercase;
+        }
+
+        .maj .degree-label { background: #11371e; color: var(--accent-maj); }
+        .min .degree-label { background: #2d134d; color: var(--accent-min); }
+
+        .highlight-bar {
+            position: absolute;
+            top: 10px; left: 50%;
+            transform: translateX(-50%);
+            width: 4px; height: 25px;
+            background: var(--accent-maj);
+            border-radius: 2px;
+            z-index: 10;
+        }
+
+        .controls {
+            display: flex;
+            justify-content: center;
+            gap: 12px;
+            margin: 15px 0;
+        }
+
+        button {
+            background: #252525;
+            border: 1px solid #333;
+            color: var(--text-main);
+            padding: 12px 16px;
+            border-radius: 10px;
+            cursor: pointer;
+            font-weight: 600;
+            transition: all 0.2s;
+            font-size: 0.85rem;
+            flex: 1;
+            -webkit-tap-highlight-color: transparent;
+        }
+
+        button:active {
+            background: #333;
+            border-color: var(--accent-maj);
+        }
+
+        .summary-panel {
+            background: var(--grid-bg);
+            border-radius: 16px;
+            padding: 15px;
+            margin-top: 5px;
+        }
+
+        .summary-header {
+            text-align: center;
+            margin-bottom: 12px;
+        }
+
+        .summary-header h3 { margin: 0; font-size: 1.1rem; color: var(--text-main); }
+        .summary-header p { margin: 4px 0 0; font-size: 0.8rem; color: var(--text-dim); }
+
+        .grid {
+            display: grid;
+            grid-template-columns: repeat(3, 1fr);
+            gap: 8px;
+        }
+
+        .grid-item {
+            background: var(--card);
+            border: 1px solid #2d2d2d;
+            padding: 10px 5px;
+            border-radius: 10px;
+            text-align: center;
+        }
+
+        .grid-label { font-size: 0.6rem; color: var(--text-dim); text-transform: uppercase; margin-bottom: 4px; display: block; font-weight: 600; }
+        .grid-val { font-size: 1.1rem; font-weight: 800; color: var(--accent-maj); }
+        .grid-val.alt { color: var(--accent-min); }
+    </style>
+</head>
+<body>
+
+<div class="nav-header">
+    <a href="index.html" class="back-btn">← Retour</a>
+</div>
+
+<div class="container">
+    <div class="highlight-bar"></div>
+    
+    <div id="canvas">
+        <div class="ring" style="width: 270px; height: 270px;"></div>
+        <div class="ring" style="width: 170px; height: 170px;"></div>
+        <div id="nodes-container"></div>
+    </div>
+
+    <div class="controls">
+        <button onclick="move(1)">← IV (Quartes)</button>
+        <button onclick="move(-1)">V (Quintes) →</button>
+    </div>
+
+    <div class="summary-panel">
+        <div class="summary-header">
+            <h3 id="info-title">C Major</h3>
+            <p id="info-sig">Armure : Aucune</p>
+        </div>
+        <div class="grid">
+            <div class="grid-item"><span class="grid-label">IV (Sous-Dom.)</span><div class="grid-val" id="res-IV">F</div></div>
+            <div class="grid-item"><span class="grid-label">I (Tonique)</span><div class="grid-val" id="res-I">C</div></div>
+            <div class="grid-item"><span class="grid-label">V (Dominante)</span><div class="grid-val" id="res-V">G</div></div>
+            
+            <div class="grid-item"><span class="grid-label">ii</span><div class="grid-val alt" id="res-ii">Dm</div></div>
+            <div class="grid-item"><span class="grid-label">vi (Rel. min)</span><div class="grid-val alt" id="res-vi">Am</div></div>
+            <div class="grid-item"><span class="grid-label">iii</span><div class="grid-val alt" id="res-iii">Em</div></div>
+        </div>
+    </div>
+</div>
+
+<script>
+    const data = [
+        { maj: "C", min: "Am", sig: "Aucune", degs: ["F", "C", "G"], rels: ["Dm", "Am", "Em"] },
+        { maj: "G", min: "Em", sig: "1 Dièse (F#)", degs: ["C", "G", "D"], rels: ["Am", "Em", "Bm"] },
+        { maj: "D", min: "Bm", sig: "2 Dièses (F#, C#)", degs: ["G", "D", "A"], rels: ["Em", "Bm", "F#m"] },
+        { maj: "A", min: "F#m", sig: "3 Dièses (F#, C#, G#)", degs: ["D", "A", "E"], rels: ["Bm", "F#m", "C#m"] },
+        { maj: "E", min: "C#m", sig: "4 Dièses (F#, C#, G#, D#)", degs: ["A", "E", "B"], rels: ["F#m", "C#m", "G#m"] },
+        { maj: "B", min: "G#m", sig: "5 Dièses (F#, C#, G#, D#, A#)", degs: ["E", "B", "F#"], rels: ["C#m", "G#m", "D#m"] },
+        { maj: "Gb", min: "Ebm", sig: "6 Bémols / 6 Dièses", degs: ["Cb", "Gb", "Db"], rels: ["Abm", "Ebm", "Bbm"] },
+        { maj: "Db", min: "Bbm", sig: "5 Bémols (Bb, Eb, Ab, Db, Gb)", degs: ["Gb", "Db", "Ab"], rels: ["Ebm", "Bbm", "Fm"] },
+        { maj: "Ab", min: "Fm", sig: "4 Bémols (Bb, Eb, Ab, Db)", degs: ["Db", "Ab", "Eb"], rels: ["Bbm", "Fm", "Cm"] },
+        { maj: "Eb", min: "Cm", sig: "3 Bémols (Bb, Eb, Ab)", degs: ["Ab", "Eb", "Bb"], rels: ["Fm", "Cm", "Gm"] },
+        { maj: "Bb", min: "Gm", sig: "2 Bémols (Bb, Eb)", degs: ["Eb", "Bb", "F"], rels: ["Cm", "Gm", "Dm"] },
+        { maj: "F", min: "Dm", sig: "1 Bémol (Bb)", degs: ["Bb", "F", "C"], rels: ["Gm", "Dm", "Am"] }
+    ];
+
+    const majDegrees = { 0: "I", 1: "V", 11: "IV" };
+    const minDegrees = { 0: "vi", 1: "iii", 11: "ii" };
+
+    let offset = 0;
+
+    function createNodes() {
+        const container = document.getElementById('nodes-container');
+        data.forEach((item, i) => {
+            const m = document.createElement('div');
+            m.className = 'node maj';
+            m.id = `maj-${i}`;
+            m.innerHTML = `<div class="label">${item.maj}</div><div class="degree-label" id="deg-maj-${i}">-</div>`;
+            container.appendChild(m);
+
+            const n = document.createElement('div');
+            n.className = 'node min';
+            n.id = `min-${i}`;
+            n.innerHTML = `<div class="label">${item.min}</div><div class="degree-label" id="deg-min-${i}">-</div>`;
+            container.appendChild(n);
+        });
+        update();
+    }
+
+    function update() {
+        data.forEach((_, i) => {
+            const relIdx = (i - offset % 12 + 12) % 12;
+            const angle = (relIdx * 30) * (Math.PI / 180);
+            
+            // Rayons ajustés pour le canvas mobile de 320px
+            const rMaj = 135, rMin = 85, cx = 160, cy = 160;
+
+            const elMaj = document.getElementById(`maj-${i}`);
+            const elMin = document.getElementById(`min-${i}`);
+            const dMaj = document.getElementById(`deg-maj-${i}`);
+            const dMin = document.getElementById(`deg-min-${i}`);
+
+            elMaj.style.left = `${cx + rMaj * Math.sin(angle) - 25}px`;
+            elMaj.style.top = `${cy - rMaj * Math.cos(angle) - 25}px`;
+            elMin.style.left = `${cx + rMin * Math.sin(angle) - 25}px`;
+            elMin.style.top = `${cy - rMin * Math.cos(angle) - 25}px`;
+
+            if (majDegrees[relIdx]) {
+                dMaj.innerText = majDegrees[relIdx];
+                dMaj.style.opacity = "1";
+                elMaj.style.opacity = "1";
+            } else {
+                dMaj.style.opacity = "0";
+                elMaj.style.opacity = "0.15";
+            }
+
+            if (minDegrees[relIdx]) {
+                dMin.innerText = minDegrees[relIdx];
+                dMin.style.opacity = "1";
+                elMin.style.opacity = "1";
+            } else {
+                dMin.style.opacity = "0";
+                elMin.style.opacity = "0.15";
+            }
+        });
+
+        const current = data[(offset % 12 + 12) % 12];
+        document.getElementById('info-title').innerText = `${current.maj} Majeur / ${current.min}`;
+        document.getElementById('info-sig').innerText = `Armure : ${current.sig}`;
+        
+        document.getElementById('res-IV').innerText = current.degs[0];
+        document.getElementById('res-I').innerText = current.degs[1];
+        document.getElementById('res-V').innerText = current.degs[2];
+        
+        document.getElementById('res-ii').innerText = current.rels[0];
+        document.getElementById('res-vi').innerText = current.rels[1];
+        document.getElementById('res-iii').innerText = current.rels[2];
+    }
+
+    function move(dir) {
+        offset += dir;
+        update();
+    }
+
+    createNodes();
+</script>
+</body>
+</html>

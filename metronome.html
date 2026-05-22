@@ -1,0 +1,229 @@
+<!DOCTYPE html>
+<html lang="fr">
+<head>
+    <meta charset="UTF-8">
+    <meta name="viewport" content="width=device-width, initial-scale=1.0">
+    <title>Studio Pocket - Métronome</title>
+    <style>
+        body {
+            font-family: 'Segoe UI', sans-serif;
+            background-color: #121212;
+            color: #e0e0e0;
+            display: flex;
+            flex-direction: column;
+            align-items: center;
+            min-height: 100vh;
+            margin: 0;
+            padding: 20px;
+            box-sizing: border-box;
+        }
+
+        /* Barre de navigation supérieure */
+        .nav-header {
+            width: 100%;
+            max-width: 360px;
+            display: flex;
+            align-items: center;
+            margin-bottom: 20px;
+        }
+
+        .back-btn {
+            background: #1e1e1e;
+            border: 1px solid #2d2d2d;
+            color: #e0e0e0;
+            padding: 8px 14px;
+            border-radius: 8px;
+            text-decoration: none;
+            font-weight: bold;
+            font-size: 0.9rem;
+        }
+
+        .container {
+            background: #1e1e1e;
+            padding: 2.5rem 2rem;
+            border-radius: 20px;
+            box-shadow: 0 10px 40px rgba(0,0,0,0.5);
+            text-align: center;
+            width: 100%;
+            max-width: 360px;
+            box-sizing: border-box;
+        }
+
+        .bpm-display { font-size: 4rem; font-weight: bold; color: #00e676; line-height: 1; }
+        .bpm-label { color: #888; margin-bottom: 20px; font-size: 1.2rem; }
+        
+        .control-group { margin: 25px 0; text-align: left; }
+        label { display: block; font-size: 0.8rem; text-transform: uppercase; color: #666; margin-bottom: 8px; }
+        
+        input[type="range"] { width: 100%; cursor: pointer; accent-color: #00e676; height: 8px; }
+
+        .toggle-group {
+            display: flex;
+            align-items: center;
+            justify-content: space-between;
+            background: #2a2a2a;
+            padding: 12px 15px;
+            border-radius: 10px;
+            margin-bottom: 20px;
+        }
+
+        button#startStop {
+            width: 100%;
+            padding: 18px;
+            font-size: 1.2rem;
+            font-weight: bold;
+            border: none;
+            border-radius: 10px;
+            background-color: #00e676;
+            color: #121212;
+            cursor: pointer;
+            transition: 0.2s;
+        }
+
+        .dots-container {
+            display: grid;
+            grid-template-columns: repeat(4, 1fr);
+            gap: 10px;
+            margin-top: 30px;
+        }
+
+        .beat-unit { display: flex; flex-direction: column; align-items: center; gap: 8px; }
+
+        .dot { width: 22px; height: 22px; background: #333; border-radius: 50%; transition: 0.05s; }
+        .dot-and { width: 14px; height: 14px; background: #333; border-radius: 50%; transition: 0.05s; }
+
+        .dot.accent { background: #ff5252; box-shadow: 0 0 15px #ff5252; } 
+        .dot.active { background: #00e676; box-shadow: 0 0 15px #00e676; } 
+        .dot-and.active { background: #448aff; box-shadow: 0 0 10px #448aff; } 
+    </style>
+</head>
+<body>
+
+<div class="nav-header">
+    <a href="index.html" class="back-btn">← Retour</a>
+</div>
+
+<div class="container">
+    <div class="bpm-display" id="bpmVal">120</div>
+    <div class="bpm-label">BPM</div>
+    
+    <div class="control-group">
+        <input type="range" id="bpmSlider" min="40" max="220" value="120">
+    </div>
+
+    <div class="toggle-group">
+        <span>Activer les Croches (&)</span>
+        <input type="checkbox" id="eighthNotes" style="width: 22px; height: 22px; accent-color: #00e676;">
+    </div>
+
+    <div class="control-group">
+        <label>Volume</label>
+        <input type="range" id="volume" min="0" max="1" step="0.1" value="0.5">
+    </div>
+
+    <button id="startStop">START</button>
+
+    <div class="dots-container">
+        <div class="beat-unit"><div class="dot" id="d0"></div><div class="dot-and" id="a0"></div></div>
+        <div class="beat-unit"><div class="dot" id="d1"></div><div class="dot-and" id="a1"></div></div>
+        <div class="beat-unit"><div class="dot" id="d2"></div><div class="dot-and" id="a2"></div></div>
+        <div class="beat-unit"><div class="dot" id="d3"></div><div class="dot-and" id="a3"></div></div>
+    </div>
+</div>
+
+<script>
+    let audioCtx = null;
+    let mainGain = null;
+    let isPlaying = false;
+    let currentTick = 0; 
+    let nextNoteTime = 0.0;
+    let timerID = null;
+
+    function initAudio() {
+        if (!audioCtx) {
+            audioCtx = new (window.AudioContext || window.webkitAudioContext)();
+            mainGain = audioCtx.createGain();
+            mainGain.connect(audioCtx.destination);
+        }
+        mainGain.gain.value = document.getElementById('volume').value;
+    }
+
+    function scheduleNote(tick, time) {
+        const isEighth = (tick % 2 !== 0);
+        const eighthEnabled = document.getElementById('eighthNotes').checked;
+
+        if (isEighth && !eighthEnabled) return;
+
+        const osc = audioCtx.createOscillator();
+        const g = audioCtx.createGain();
+
+        if (tick === 0) {
+            osc.frequency.value = 1000;
+        } else if (!isEighth) {
+            osc.frequency.value = 500;
+        } else {
+            osc.frequency.value = 350;
+        }
+
+        g.gain.setValueAtTime(isEighth ? 0.15 : 0.3, time);
+        g.gain.exponentialRampToValueAtTime(0.0001, time + 0.05);
+
+        osc.connect(g);
+        g.connect(mainGain);
+        osc.start(time);
+        osc.stop(time + 0.05);
+
+        setTimeout(() => draw(tick, eighthEnabled), (time - audioCtx.currentTime) * 1000);
+    }
+
+    function draw(tick, eighthEnabled) {
+        document.querySelectorAll('.dot, .dot-and').forEach(d => d.className = d.classList.contains('dot') ? 'dot' : 'dot-and');
+
+        const beatIndex = Math.floor(tick / 2);
+        const isEighth = (tick % 2 !== 0);
+
+        if (!isEighth) {
+            const d = document.getElementById('d' + beatIndex);
+            d.className = (beatIndex === 0) ? 'dot accent' : 'dot active';
+        } else if (eighthEnabled) {
+            const a = document.getElementById('a' + beatIndex);
+            a.className = 'dot-and active';
+        }
+    }
+
+    function scheduler() {
+        while (nextNoteTime < audioCtx.currentTime + 0.1) {
+            scheduleNote(currentTick, nextNoteTime);
+            const secondsPerBeat = 60.0 / document.getElementById('bpmSlider').value;
+            nextNoteTime += secondsPerBeat / 2;
+            currentTick = (currentTick + 1) % 8;
+        }
+        timerID = setTimeout(scheduler, 25);
+    }
+
+    document.getElementById('startStop').onclick = () => {
+        initAudio();
+        if (isPlaying) {
+            clearTimeout(timerID);
+            document.getElementById('startStop').textContent = 'START';
+            document.getElementById('startStop').style.backgroundColor = '#00e676';
+        } else {
+            currentTick = 0;
+            nextNoteTime = audioCtx.currentTime;
+            scheduler();
+            document.getElementById('startStop').textContent = 'STOP';
+            document.getElementById('startStop').style.backgroundColor = '#ff5252';
+        }
+        isPlaying = !isPlaying;
+    };
+
+    document.getElementById('bpmSlider').oninput = (e) => {
+        document.getElementById('bpmVal').textContent = e.target.value;
+    };
+
+    document.getElementById('volume').oninput = (e) => {
+        if (mainGain) mainGain.gain.value = e.target.value;
+    };
+</script>
+</body>
+</html>
